@@ -23,6 +23,7 @@ import os
 import platform
 import shutil
 import signal
+import socket
 import subprocess
 import sys
 import threading
@@ -187,6 +188,8 @@ def start_backend() -> subprocess.Popen:
 def stop_backend() -> None:
     global _backend_proc
     proc = _backend_proc
+    if proc is None or proc.poll() is not None:
+        return
     backend_host: str = CFG["backend_host"]  # type: ignore[assignment]
     backend_port: int = CFG["backend_port"]  # type: ignore[assignment]
 
@@ -1570,6 +1573,14 @@ class StudioProxyHandler(http.server.BaseHTTPRequestHandler):
         return True
 
     def _proxy(self, method: str) -> None:
+        hosts = {f"{host}:{CFG['proxy_port']}" for host in ("localhost", "127.0.0.1")}
+        origin = self.headers.get("Origin")
+        if (self.headers.get("Host") not in hosts
+                or (origin and origin not in {f"http://{host}" for host in hosts})
+                or self.headers.get("Sec-Fetch-Site") == "cross-site" and method != "GET"):
+            self.close_connection = True
+            self._send_json(403, {"error": "Local Studio requests only"})
+            return
         if self._handle_studio_route(method):
             return
 
@@ -1753,7 +1764,7 @@ class StudioProxyHandler(http.server.BaseHTTPRequestHandler):
 
 
 class ReusableThreadingHTTPServer(http.server.ThreadingHTTPServer):
-    allow_reuse_address = True
+    allow_reuse_address = not IS_WINDOWS
     daemon_threads = True
 
 
@@ -1772,6 +1783,19 @@ def parse_args() -> argparse.Namespace:
     )
     p.add_argument("--no-browser", action="store_true", help="Do not open browser automatically")
     return p.parse_args()
+
+
+def existing_studio(port: int) -> bool:
+    conn = http.client.HTTPConnection("127.0.0.1", port, timeout=3)
+    try:
+        conn.request("GET", "/_studio/status")
+        response = conn.getresponse()
+        status = json.loads(response.read(65536))
+        return response.status == 200 and isinstance(status, dict) and "backend_up" in status and "logs" in status
+    except (OSError, http.client.HTTPException, ValueError):
+        return False
+    finally:
+        conn.close()
 
 
 def main() -> int:
@@ -1821,23 +1845,50 @@ def main() -> int:
     signal.signal(signal.SIGINT, _on_signal)
     signal.signal(signal.SIGTERM, _on_signal)
 
-    start_backend()
-
-    _http_server = ReusableThreadingHTTPServer((str(CFG["proxy_host"]), args.port), StudioProxyHandler)
     url = f"http://{CFG['proxy_host']}:{args.port}/"
-    _log(f"ACE Music Studio UI listening at {url}")
-
     no_browser = args.no_browser or os.environ.get("ACEMUSIC_NO_BROWSER", "0") == "1"
-    if not no_browser:
-        threading.Timer(0.8, lambda: webbrowser.open(url)).start()
-
+    if not (0 < args.port <= 65535 and 0 < args.backend_port <= 65535) or args.port == args.backend_port:
+        _log("Choose two different ports between 1 and 65535.")
+        return 1
     try:
+        _http_server = ReusableThreadingHTTPServer((str(CFG["proxy_host"]), args.port), StudioProxyHandler)
+    except OSError:
+        if existing_studio(args.port):
+            _log(f"Studio already running at {url}")
+            if not no_browser:
+                webbrowser.open(url)
+            return 0
+        _log(f"Cannot use port {args.port}. Close the other app or change --port.")
+        return 1
+    try:
+        with socket.socket() as probe:
+            probe.bind((str(CFG["backend_host"]), args.backend_port))
+    except OSError:
+        _http_server.server_close()
+        _log(f"Cannot use port {args.backend_port}. Close the other app or change --backend-port.")
+        return 1
+    failed = threading.Event()
+    try:
+        proc = start_backend()
+
+        def watch_backend() -> None:
+            code = proc.wait()
+            if not _shutting_down:
+                _log(f"Engine exited (code {code}). Check the messages above and your model path.")
+                failed.set()
+                _http_server.shutdown()
+
+        threading.Thread(target=watch_backend, daemon=True).start()
+        _log(f"ACE Music Studio UI listening at {url}")
+        if not no_browser:
+            threading.Timer(0.8, lambda: None if failed.is_set() else webbrowser.open(url)).start()
         _http_server.serve_forever()
     except KeyboardInterrupt:
         pass
     finally:
+        _http_server.server_close()
         stop_backend()
-    return 0
+    return 1 if failed.is_set() else 0
 
 
 if __name__ == "__main__":

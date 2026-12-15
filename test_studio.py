@@ -1,0 +1,102 @@
+"""Offline smoke tests. Python runs a tiny stand-in for the engine's serve command."""
+import http.client
+import shutil
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+import unittest
+from pathlib import Path
+
+SERVER = """
+import sys, http.server
+class Handler(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        self.send_response(200)
+        self.send_header("Content-Type", "text/html")
+        self.end_headers()
+        self.wfile.write(b'<body>Test</body>')
+    def do_POST(self):
+        self.send_response(200)
+        self.end_headers()
+        if self.path == '/api/shutdown':
+            raise SystemExit(0)
+http.server.HTTPServer(('127.0.0.1', int(sys.argv[2])), Handler).serve_forever()
+"""
+
+
+class StudioTest(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory(prefix="studio test ")
+        self.addCleanup(folder.cleanup)
+        self.root = Path(folder.name)
+        shutil.copy(Path(__file__).with_name("ace_studio_ui.py"), self.root)
+        (self.root / "serve").write_text(SERVER)
+        with socket.socket() as ui, socket.socket() as backend:
+            for sock in (ui, backend):
+                sock.bind(("127.0.0.1", 0))
+            self.port = ui.getsockname()[1]
+            self.backend = backend.getsockname()[1]
+        self.cmd = [sys.executable, "ace_studio_ui.py", "--bin", sys.executable,
+                    "--no-browser", "--port", str(self.port), "--backend-port", str(self.backend)]
+
+    def run_ui(self):
+        return subprocess.run(self.cmd, cwd=self.root, timeout=10, capture_output=True, text=True)
+
+    def request(self, method, path, headers=None):
+        conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=3)
+        try:
+            conn.request(method, path, headers=headers or {})
+            response = conn.getresponse()
+            return response.status, response.read()
+        finally:
+            conn.close()
+
+    def test_occupied_ports(self):
+        for port in (self.port, self.backend):
+            with socket.socket() as other:
+                other.bind(("127.0.0.1", port))
+                other.listen()
+                result = self.run_ui()
+                self.assertEqual(result.returncode, 1)
+                self.assertIn("Cannot use port", result.stdout)
+                self.assertFalse((self.root / "outputs").exists())
+
+    def test_engine_failure(self):
+        (self.root / "serve").write_text("raise SystemExit(5)")
+        result = self.run_ui()
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("Engine exited (code 5)", result.stdout)
+
+    def test_launch_reopen_quit(self):
+        proc = subprocess.Popen(self.cmd, cwd=self.root, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        try:
+            for _ in range(80):
+                time.sleep(.1)
+                try:
+                    if b'"backend_up": true' in self.request("GET", "/_studio/status")[1]:
+                        break
+                except OSError:
+                    pass
+            else:
+                self.fail("Studio did not start")
+            self.assertIn(b"/_studio/enhance.js", self.request("GET", "/")[1])
+            self.assertIn("already running", self.run_ui().stdout)
+            self.assertEqual(self.request("POST", "/_studio/shutdown", {"Origin": "https://example.org"})[0], 403)
+            self.assertEqual(self.request("POST", "/_studio/shutdown")[0], 200)
+            self.assertEqual(proc.wait(timeout=10), 0)
+        finally:
+            if proc.poll() is None:
+                try:
+                    self.request("POST", "/_studio/shutdown")
+                    proc.wait(timeout=5)
+                except (OSError, subprocess.TimeoutExpired):
+                    proc.terminate()
+            output = proc.communicate(timeout=5)[0]
+            if proc.returncode:
+                print(output)
+
+
+if __name__ == "__main__":
+    unittest.main()
