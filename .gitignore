@@ -1,0 +1,20 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# ACE Music local binaries, models, caches & generated songs
+bin/
+models/
+outputs/
+hf_cache/
+uv_cache/
+src_repo/
+*.exe
+*.safetensors
+*.flac
+*.wav
+*.mp3
+*.log
+*.ico
