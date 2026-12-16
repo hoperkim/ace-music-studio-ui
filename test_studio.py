@@ -31,7 +31,8 @@ class StudioTest(unittest.TestCase):
         folder = tempfile.TemporaryDirectory(prefix="studio test ")
         self.addCleanup(folder.cleanup)
         self.root = Path(folder.name)
-        shutil.copy(Path(__file__).with_name("ace_studio_ui.py"), self.root)
+        for name in ("ace_studio_ui.py", "studio_styles.js"):
+            shutil.copy(Path(__file__).with_name(name), self.root)
         (self.root / "serve").write_text(SERVER)
         with socket.socket() as ui, socket.socket() as backend:
             for sock in (ui, backend):
@@ -52,6 +53,17 @@ class StudioTest(unittest.TestCase):
             return response.status, response.read()
         finally:
             conn.close()
+
+    def test_unified_memory_estimate(self):
+        from ace_studio_ui import mac_memory_stats
+        sample = ("Mach Virtual Memory Statistics: (page size of 16384 bytes)\n"
+                  "Pages free:  65536.\nPages inactive:  32768.\nPages speculative: 32768.\n")
+        stats = mac_memory_stats(16 * 2**30, sample)
+        self.assertEqual(stats["kind"], "unified")
+        self.assertEqual(stats["total_mb"], 16384)
+        self.assertEqual(stats["used_mb"], 14336)
+        with self.assertRaises(ValueError):
+            mac_memory_stats(16 * 2**30, sample.split("Pages inactive")[0])
 
     def test_occupied_ports(self):
         for port in (self.port, self.backend):
@@ -82,6 +94,7 @@ class StudioTest(unittest.TestCase):
             else:
                 self.fail("Studio did not start")
             self.assertIn(b"/_studio/enhance.js", self.request("GET", "/")[1])
+            self.assertIn(b"os-presets", self.request("GET", "/_studio/enhance.js")[1])
             self.assertIn("already running", self.run_ui().stdout)
             self.assertEqual(self.request("POST", "/_studio/shutdown", {"Origin": "https://example.org"})[0], 403)
             self.assertEqual(self.request("POST", "/_studio/shutdown")[0], 200)

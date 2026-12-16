@@ -17,13 +17,14 @@ from __future__ import annotations
 
 import argparse
 import http.client
+import socket
+import re
 import http.server
 import json
 import os
 import platform
 import shutil
 import signal
-import socket
 import subprocess
 import sys
 import threading
@@ -215,10 +216,10 @@ def stop_backend() -> None:
     # 2. Wait for process exit, then terminate process tree if still alive
     if proc is not None and proc.poll() is None:
         try:
-            proc.wait(timeout=12)
+            proc.wait(timeout=100)
             _log("Backend exited cleanly.")
         except subprocess.TimeoutExpired:
-            _log("Backend did not exit in 12s; terminating process tree...")
+            _log("Backend did not exit in 100s; terminating process tree...")
             if IS_WINDOWS:
                 try:
                     subprocess.run(
@@ -253,7 +254,7 @@ def trigger_full_shutdown() -> None:
 
     def _worker() -> None:
         time.sleep(0.25)
-        _log("Shutdown requested from Studio UI. Releasing GPU VRAM...")
+        _log("Shutdown requested from Studio UI. Releasing model memory...")
         stop_backend()
         if _http_server is not None:
             try:
@@ -266,8 +267,22 @@ def trigger_full_shutdown() -> None:
     threading.Thread(target=_worker, daemon=True).start()
 
 
+def mac_memory_stats(total_bytes: int, vm: str) -> dict:
+    # Estimate system-wide occupied pages. This is not per-process GPU allocation.
+    page_size = int(re.search(r"page size of (\d+) bytes", vm).group(1))
+    pages = {key: int(n) for key, n in re.findall(r"^Pages (free|inactive|speculative):\s+(\d+)", vm, re.M)}
+    if len(pages) != 3 or total_bytes <= 0:
+        raise ValueError("Incomplete vm_stat data")
+    used = max(0, total_bytes - page_size * sum(pages.values()))
+    return {"ok": True, "kind": "unified", "used_mb": used / 2**20, "total_mb": total_bytes / 2**20}
+
+
 def get_gpu_stats() -> dict:
     try:
+        if sys.platform == "darwin":
+            total = subprocess.check_output(["/usr/sbin/sysctl", "-n", "hw.memsize"], timeout=2)
+            vm = subprocess.check_output(["/usr/bin/vm_stat"], text=True, timeout=2)
+            return mac_memory_stats(int(total), vm)
         kwargs: dict[str, object] = {"text": True, "timeout": 2, "stderr": subprocess.DEVNULL}
         if IS_WINDOWS:
             kwargs["creationflags"] = getattr(subprocess, "CREATE_NO_WINDOW", 0)
@@ -354,10 +369,16 @@ LOADING_HTML = """<!doctype html>
     document.getElementById("btn-stop").addEventListener("click", async () => {
       const msg = isKo ? "ACE Music 서비스를 종료할까요?" : "Stop the ACE Music service?";
       if (!confirm(msg)) return;
-      await fetch("/_studio/shutdown", { method: "POST" }).catch(() => {});
-      document.body.innerHTML = isKo
-        ? '<div class="card"><h1>종료되었습니다</h1><p>서비스가 안전하게 종료되었습니다. 이 탭을 닫으셔도 됩니다.</p></div>'
-        : '<div class="card"><h1>Stopped</h1><p>ACE Music has been stopped cleanly. You may close this tab.</p></div>';
+      try {
+        const r = await fetch("/_studio/shutdown", {method: "POST"});
+        if (!r.ok) throw Error();
+        document.getElementById("btn-stop").disabled = true;
+        document.getElementById("desc").textContent = isKo
+          ? "종료 요청을 보냈습니다. 실행 창에서 종료를 확인하세요."
+          : "Shutdown requested. Check the terminal for completion.";
+      } catch (e) {
+        logsEl.textContent = isKo ? "종료 요청 실패. 실행 창을 확인하세요." : "Shutdown failed. Check the terminal.";
+      }
     });
     async function poll() {
       try {
@@ -367,7 +388,7 @@ LOADING_HTML = """<!doctype html>
           logsEl.textContent = d.logs.slice(-18).join("\\n");
           logsEl.scrollTop = logsEl.scrollHeight;
         }
-        if (d.backend_up) {
+        if (d.backend_up && !document.getElementById("btn-stop").disabled) {
           location.replace(isKo ? "/?lang=ko" : "/");
           return;
         }
@@ -400,10 +421,10 @@ ENHANCE_JS = r"""
       outputs: "📁 출력 폴더",
       outputsTip: "생성된 음악 출력 폴더 열기",
       quit: "⏻ 종료",
-      quitTip: "ACE Music 서비스 종료 및 GPU VRAM 해제",
-      quitConfirm: "ACE Music V1 Flash 서비스를 종료하고 GPU VRAM을 해제할까요?",
+      quitTip: "ACE Music 서비스 종료 및 모델 메모리 해제",
+      quitConfirm: "ACE Music V1 Flash 서비스를 종료하고 모델 메모리를 해제할까요?",
       stoppingTitle: "서비스 종료 중...",
-      stoppingDesc: "모델 프로세스를 정리하고 GPU VRAM을 해제하고 있습니다...",
+      stoppingDesc: "모델 프로세스를 정리하고 모델 메모리를 해제하고 있습니다...",
       stoppedTitle: "종료 완료",
       stoppedDesc: "ACE Music V1 Flash 서비스가 안전하게 종료되고 GPU VRAM이 해제되었습니다.<br>이 브라우저 탭을 닫으셔도 됩니다.",
       presetLabel: "빠른 프리셋:",
@@ -426,10 +447,10 @@ ENHANCE_JS = r"""
       outputs: "📁 Outputs",
       outputsTip: "Open generated songs folder",
       quit: "⏻ Quit",
-      quitTip: "Stop ACE Music service and release GPU VRAM",
-      quitConfirm: "Stop ACE Music V1 Flash and release GPU VRAM?",
+      quitTip: "Stop ACE Music service and release model memory",
+      quitConfirm: "Stop ACE Music V1 Flash and release model memory?",
       stoppingTitle: "Stopping service...",
-      stoppingDesc: "Shutting down model workers and releasing GPU VRAM...",
+      stoppingDesc: "Shutting down model workers and releasing model memory...",
       stoppedTitle: "Stopped",
       stoppedDesc: "ACE Music V1 Flash stopped cleanly and GPU VRAM has been released.<br>You may close this tab.",
       presetLabel: "Quick Presets:",
@@ -771,12 +792,16 @@ ENHANCE_JS = r"""
     if (!confirm(s.quitConfirm)) return;
     showShutdownScreen(s.stoppingTitle, s.stoppingDesc);
     try {
-      await fetch("/_studio/shutdown", { method: "POST" });
-    } catch (e) {}
-    setTimeout(() => {
-      showShutdownScreen(s.stoppedTitle, s.stoppedDesc);
-      try { window.close(); } catch (e) {}
-    }, 1500);
+      const r=await fetch('/_studio/shutdown',{method:'POST'});
+      if(!r.ok)throw Error();
+      for(let i=0;i<145;i++){
+        await new Promise(resolve=>setTimeout(resolve,850));
+        try {await fetch('/_studio/status',{cache:'no-store',signal:AbortSignal.timeout(4500)})}
+        catch(e){if(e.name==='TimeoutError')continue;
+          showShutdownScreen(s.stoppedTitle,detectKo()?'스튜디오 연결이 종료되었습니다. 탭을 닫아도 됩니다.':'Studio disconnected. You can close this tab.');return}
+      }
+    }catch(e){}
+    showShutdownScreen('ACE Music',detectKo()?'종료 상태를 확인할 수 없습니다. 실행 창을 확인하세요.':'Check the service window for shutdown status.');
   }
 
   let topRefs = null;
@@ -817,6 +842,9 @@ ENHANCE_JS = r"""
     group.appendChild(folderBtn);
     group.appendChild(quitBtn);
     topRight.appendChild(group);
+    fetch("/_studio/status").then(r=>r.json()).then(d=>{
+      if(d.version) document.title = "ACE Music " + d.version + " | Studio";
+    }).catch(()=>{});
     topRefs = { vramPill, folderBtn, quitBtn };
 
     async function refreshGpu() {
@@ -828,6 +856,11 @@ ENHANCE_JS = r"""
           vramPill.hidden = false;
           const usedGb = (d.used_mb / 1024).toFixed(1);
           const totalGb = (d.total_mb / 1024).toFixed(1);
+          if (d.kind === "unified") {
+            vramPill.textContent = `${detectKo() ? "통합 메모리" : "Unified"} ${usedGb}/${totalGb} GiB`;
+            vramPill.title = detectKo() ? "Mac 전체 메모리 사용량 추정치" : "Estimated system-wide memory use";
+            return;
+          }
           vramPill.textContent = `VRAM ${usedGb}/${totalGb} GB`;
           vramPill.title = `${d.name} · GPU ${d.util}% · VRAM ${usedGb} / ${totalGb} GB`;
         }
@@ -837,47 +870,7 @@ ENHANCE_JS = r"""
     setInterval(refreshGpu, 5000);
   }
 
-  let presetRefs = null;
-  function mountPresetBar() {
-    const form = document.getElementById("form");
-    const captionEl = form && form.querySelector('textarea[name="caption"]');
-    const lyricsEl = form && form.querySelector('textarea[name="lyrics"]');
-    if (!form || !captionEl || document.getElementById("ace-preset-bar")) return;
-
-    const bar = document.createElement("div");
-    bar.id = "ace-preset-bar";
-    bar.className = "ace-preset-bar";
-
-    const lbl = document.createElement("span");
-    lbl.className = "ace-preset-label";
-    lbl.textContent = L().presetLabel;
-    bar.appendChild(lbl);
-
-    const chips = [];
-    for (const p of PRESETS) {
-      const chip = document.createElement("button");
-      chip.type = "button";
-      chip.className = "ace-preset-chip";
-      chip.textContent = detectKo() ? p.ko : p.en;
-      chip.addEventListener("click", () => {
-        captionEl.value = p.caption;
-        captionEl.dispatchEvent(new Event("input", { bubbles: true }));
-        if (lyricsEl) {
-          lyricsEl.value = p.lyrics;
-          lyricsEl.dispatchEvent(new Event("input", { bubbles: true }));
-        }
-      });
-      bar.appendChild(chip);
-      chips.push({ chip, preset: p });
-    }
-    presetRefs = { lbl, chips };
-
-    const captionLabel = captionEl.closest("label");
-    if (captionLabel && captionLabel.parentNode) {
-      captionLabel.parentNode.insertBefore(bar, captionLabel);
-    }
-  }
-
+/* STUDIO_STYLES */
   let scoreLangRefresh = null;
 
   function mountScoreLiveFollow() {
@@ -1475,12 +1468,7 @@ ENHANCE_JS = r"""
       topRefs.quitBtn.textContent = s.quit;
       topRefs.quitBtn.title = s.quitTip;
     }
-    if (presetRefs) {
-      presetRefs.lbl.textContent = s.presetLabel;
-      for (const item of presetRefs.chips) {
-        item.chip.textContent = detectKo() ? item.preset.ko : item.preset.en;
-      }
-    }
+    presetRefs?.refresh();
     scoreLangRefresh?.();
   }
 
@@ -1505,6 +1493,11 @@ ENHANCE_JS = r"""
 """
 
 
+def studio_code() -> str:
+    styles = Path(__file__).with_name("studio_styles.js").read_text(encoding="utf8")
+    return ENHANCE_JS.replace("/* STUDIO_STYLES */", styles)
+
+
 def _is_backend_up() -> bool:
     backend_host: str = CFG["backend_host"]  # type: ignore[assignment]
     backend_port: int = CFG["backend_port"]  # type: ignore[assignment]
@@ -1520,6 +1513,12 @@ def _is_backend_up() -> bool:
 
 
 class StudioProxyHandler(http.server.BaseHTTPRequestHandler):
+    def handle(self):
+        try:
+            super().handle()
+        except (ConnectionResetError, ConnectionAbortedError, BrokenPipeError):
+            self.close_connection = True
+
     protocol_version = "HTTP/1.1"
 
     def log_message(self, format: str, *args) -> None:
@@ -1542,7 +1541,7 @@ class StudioProxyHandler(http.server.BaseHTTPRequestHandler):
             return False
 
         if path == "/_studio/enhance.js" and method == "GET":
-            self._send_bytes(200, "application/javascript; charset=utf-8", ENHANCE_JS.encode("utf-8"))
+            self._send_bytes(200, "application/javascript; charset=utf-8", studio_code().encode("utf-8"))
             return True
 
         if path == "/_studio/gpu" and method == "GET":
@@ -1552,7 +1551,7 @@ class StudioProxyHandler(http.server.BaseHTTPRequestHandler):
         if path == "/_studio/status" and method == "GET":
             with _logs_lock:
                 logs = list(_backend_logs[-30:])
-            self._send_json(200, {"backend_up": _is_backend_up(), "logs": logs})
+            self._send_json(200, {"backend_up": _is_backend_up(), "logs": logs, "studio": "ace-music", "version": CFG.get("engine_version")})
             return True
 
         if path == "/_studio/open-outputs" and method == "POST":
@@ -1608,7 +1607,7 @@ class StudioProxyHandler(http.server.BaseHTTPRequestHandler):
             lk = k.lower()
             if lk in HOP_BY_HOP or lk == "host":
                 continue
-            if is_patched and lk == "accept-encoding":
+            if is_patched and lk in ("accept-encoding", "if-none-match", "if-modified-since"):
                 continue
             if lk == "origin":
                 fwd_headers[k] = f"http://{backend_host}:{backend_port}"
@@ -1649,7 +1648,7 @@ class StudioProxyHandler(http.server.BaseHTTPRequestHandler):
                 self.send_response(200)
                 for k, v in resp.getheaders():
                     lk = k.lower()
-                    if lk in HOP_BY_HOP or lk in ("content-length", "content-encoding"):
+                    if lk in HOP_BY_HOP or lk in ("content-length", "content-encoding", "etag", "last-modified"):
                         continue
                     self.send_header(k, v)
                 self.send_header("Content-Length", str(len(out)))
@@ -1700,7 +1699,7 @@ class StudioProxyHandler(http.server.BaseHTTPRequestHandler):
                 self.send_response(200)
                 for k, v in resp.getheaders():
                     lk = k.lower()
-                    if lk in HOP_BY_HOP or lk in ("content-length", "content-encoding"):
+                    if lk in HOP_BY_HOP or lk in ("content-length", "content-encoding", "etag", "last-modified"):
                         continue
                     self.send_header(k, v)
                 self.send_header("Cache-Control", "no-store")
@@ -1791,7 +1790,7 @@ def existing_studio(port: int) -> bool:
         conn.request("GET", "/_studio/status")
         response = conn.getresponse()
         status = json.loads(response.read(65536))
-        return response.status == 200 and isinstance(status, dict) and "backend_up" in status and "logs" in status
+        return response.status == 200 and isinstance(status, dict) and status.get("studio") == "ace-music"
     except (OSError, http.client.HTTPException, ValueError):
         return False
     finally:
@@ -1869,6 +1868,13 @@ def main() -> int:
         return 1
     failed = threading.Event()
     try:
+        try:
+            result = subprocess.run([str(bin_exe), "--version"], capture_output=True, timeout=5)
+            match = re.search(rb"acemusic (\d+\.\d+\.\d+)", result.stdout)
+            if match:
+                CFG["engine_version"] = match[1].decode()
+        except (OSError, subprocess.TimeoutExpired):
+            pass
         proc = start_backend()
 
         def watch_backend() -> None:

@@ -1,96 +1,96 @@
 # ACE Music Studio UI
 
-[한국어](#한국어-안내) · [English](#english)
+[한국어](#한국어-안내) · [English](#english) · [ZIP 다운로드 / Download ZIP](https://github.com/hoperkim/ace-music-studio-ui/archive/refs/heads/main.zip)
 
 ## 한국어 안내
 
-ACE Music V1 Flash로 만든 음악을 들으면서 악보와 피아노 롤을 함께 볼 수 있는 로컬 웹 UI입니다. 음표를 클릭하면 해당 위치부터 재생됩니다. 실시간 코드와 건반 표시, 악보 확대와 패널 크기 조절, NVIDIA GPU 메모리 확인, 출력 폴더 열기를 지원합니다. 화면 언어를 한국어로 바꾸면 계이름도 도·레·미로 표시됩니다.
+[ACE Music V1 Flash 0.3.0](https://github.com/ACE-Music/ACE-Music-V1-Flash/releases/tag/v0.3.0)용 비공식 로컬 스튜디오입니다. **스타일 찾기**에서 장르, 악기, 빠르기로 78개 프리셋을 검색하고 즐겨찾기에 담을 수 있습니다. 설명을 교체하거나 뒤에 추가해도 가사는 그대로 유지됩니다.
 
-### Windows 원클릭 설치
+재생하면서 악보와 피아노 롤을 따라가고 음표를 클릭해 원하는 구간으로 이동하세요. 코드, 구성음, 미니 건반을 보면서 악보 영역의 크기를 조절할 수 있습니다. 화면에서 한국어와 영어를 전환할 수 있습니다.
 
-**[ZIP 다운로드](https://github.com/hoperkim/ace-music-studio-ui/archive/refs/heads/main.zip) → 압축 풀기 → `install.bat` 더블클릭**
+### 처음 설치하기
 
-Windows x64와 지원되는 NVIDIA GPU, 최신 드라이버, 인터넷 연결이 필요합니다. Python을 미리 설치할 필요는 없습니다. 쓰기 가능한 폴더에 압축을 풀고 실행하세요.
+[ZIP을 다운로드](https://github.com/hoperkim/ace-music-studio-ui/archive/refs/heads/main.zip)하고 쓰기 가능한 폴더에 압축을 푼 뒤, 아래 **처음 설치** 파일을 더블클릭하세요. 설치가 끝나면 브라우저에서 [스튜디오](http://127.0.0.1:23765)가 열립니다.
 
-1. 설치기가 [공식 엔진 v0.2.1](https://github.com/ACE-Music/ACE-Music-V1-Flash/releases/tag/v0.2.1)을 받아 ZIP과 실행 파일의 SHA-256을 확인합니다.
-2. GPU를 감지하고 모델 저장 위치와 추가 다운로드 용량을 표시합니다. 공식 CLI가 Python 환경을 준비하고 필요한 모델을 자동으로 받습니다. **RTX 4080 SUPER에서 모델만 약 8.63 GiB**이며, Python과 GPU 라이브러리에도 별도 공간이 필요합니다.
-3. 설치가 끝나면 [스튜디오](http://127.0.0.1:23765)가 브라우저에서 열립니다. **다음부터는 `launch_studio.bat`**을 더블클릭하세요. 만든 곡은 기본적으로 `outputs`에 저장되며 상단의 **⏻ 종료**로 엔진까지 종료할 수 있습니다.
+| 컴퓨터 | 처음 설치 | 다음 실행 | 메모리 표시 |
+| --- | --- | --- | --- |
+| 애플 실리콘 Mac (M 시리즈) | `install_mac.command` | `launch_mac.command` | Mac 전체 통합 메모리 사용량 추정치 |
+| Windows x64 + 지원되는 NVIDIA GPU | `install.bat` | `launch_studio.bat` | NVIDIA VRAM |
 
-ZIP에는 모델이 포함되어 있지 않습니다. 모델에는 [공식 모델 라이선스](https://huggingface.co/ACE-Music/ACE-Music-V1-Flash/blob/main/LICENSE)가 적용됩니다.
+설치기는 공식 엔진의 SHA-256을 확인하고 Python 환경과 모델을 준비합니다. 최초 설치에는 인터넷 연결과 여유 공간이 필요합니다. 모델과 라이브러리 용량은 기기마다 다릅니다. 모델은 ZIP에 포함되지 않으며 [모델 라이선스](https://huggingface.co/ACE-Music/ACE-Music-V1-Flash/blob/main/LICENSE)가 별도로 적용됩니다.
 
-### 기존 모델 재사용과 문제 해결
+**예열 중**에는 처음 화면이 열린 뒤에도 모델을 불러옵니다. **준비 완료**가 표시될 때까지 실행 창을 열어 두세요. 생성한 곡은 기본적으로 `outputs`에 저장됩니다. 작업이 끝나면 상단 **⏻ 종료**를 누르고 실행 창에서 종료를 확인하세요.
 
-- **용량만 확인**하려면 압축을 푼 폴더에서 PowerShell을 열고 `.\install.bat --check`를 실행하세요. 엔진은 설치하지만 Python 환경과 모델은 받지 않습니다. 설치만 하고 실행하지 않으려면 `.\install.bat --no-launch`를 사용하세요.
-- **이미 모델이 있으면** 공식 CLI의 저장 경로나 이 폴더의 `models`를 사용합니다. 다른 위치라면 아래 예시의 경로를 바꾸세요. `lm-int8`, `dit`, `decoder` 등이 들어 있는 상위 폴더입니다. 설치기는 경로를 `bin/studio.json`에 기억합니다.
-- **설치가 중단되면** 오류 메시지와 네트워크, 모델 드라이브 및 시스템 드라이브의 여유 공간을 확인하고 `install.bat`을 다시 실행하세요. 기존 파일을 확인한 뒤 부족한 모델을 받습니다.
-- **포트 사용 중** 메시지가 뜨면 기존 서비스를 종료하거나 `.\launch_studio.bat --port 23865 --backend-port 23866`처럼 다른 포트를 지정하세요.
+### 맥북에서 막혔다면
 
-```powershell
-$env:ACEMUSIC_MODELS = "D:\Music\models"
-.\install.bat
-```
-
-### 수동 설치 및 macOS / Linux
-
-[공식 CLI 설치 안내](https://github.com/ACE-Music/ACE-Music-V1-Flash/blob/main/docs/INSTALL.md)에 따라 환경에 맞는 엔진을 설치하세요. UI 자체에는 Python 3.10 이상이 필요합니다. Windows AMD GPU는 공식 안내의 별도 ROCm 환경을 사용하세요.
-
-**macOS / Linux**
+1. ** → 이 Mac에 관하여**에서 칩이 Apple M 시리즈인지 확인하세요. 맥 설치기는 MLX를 사용합니다. Intel Mac은 지원하지 않습니다.
+2. ZIP을 푼 폴더를 다운로드 폴더에 그대로 두었다면 터미널에서 아래 두 줄을 실행해 설치 로그를 볼 수 있습니다. 폴더 이름이 다르면 첫 줄의 경로를 바꾸세요.
 
 ```bash
-~/.local/bin/acemusic setup
-~/.local/bin/acemusic download
-bash launch_studio.sh
+cd ~/Downloads/ace-music-studio-ui-main
+bash ./install_mac.command
 ```
 
-Windows에서 엔진과 Python 환경, 모델을 이미 갖춘 경우 설치기를 건너뛰고 아래처럼 실행할 수 있습니다.
+3. 설치를 이미 마쳤다면 위 폴더에서 `bash ./launch_mac.command`로 실행하세요. macOS가 파일을 차단하면 다운로드 출처와 파일 이름을 확인하고 [Apple 안내](https://support.apple.com/ko-kr/guide/mac-help/mh40616/mac)를 참고하세요.
+4. 문제가 계속되면 [Issues](https://github.com/hoperkim/ace-music-studio-ui/issues)에 칩 이름, 메모리 용량, macOS 버전과 오류 마지막 10줄을 남겨 주세요. 계정명과 개인 경로는 가려 주세요.
 
-```powershell
-.\launch_studio.bat --bin "D:\Music\bin\acemusic.exe" --python "D:\Music\.venv\Scripts\python.exe" --models "D:\Music\models"
-```
+맥 설치 흐름은 모의 환경에서 확인했습니다. 실제 Apple Silicon 장비에서의 모델 생성은 아직 검증하지 못했습니다.
+
+### 0.2.1에서 업데이트하기
+
+먼저 스튜디오를 종료하세요. Git으로 설치했다면 `git pull --ff-only`를 실행하세요. ZIP 사용자는 새 ZIP을 별도 폴더에 풀고 **그 안의 파일**을 기존 폴더로 복사하세요. 기존 폴더 전체를 교체하면 저장한 곡이 사라질 수 있습니다. 직접 수정한 파일은 먼저 백업하세요.
+
+위 표의 **처음 설치** 파일을 다시 실행하세요. 0.3.0용 엔진을 별도 파일에 설치하고 기존 모델을 확인합니다. 직접 지정한 Python 환경은 ACE Music 0.3.0과 일치해야 합니다. 공식 엔진이 업데이트되어도 이 프로젝트는 검증한 버전에 고정됩니다.
+
+### 용량 확인 및 문제 해결
+
+압축을 푼 폴더에서 터미널 또는 PowerShell을 열고 실행합니다.
+
+| 작업 | Mac | Windows |
+| --- | --- | --- |
+| 엔진만 설치하고 추가 모델 용량 확인 | `bash install_mac.command --check` | `.\install.bat --check` |
+| 설치 후 자동 실행 생략 | `bash install_mac.command --no-launch` | `.\install.bat --no-launch` |
+| 포트 충돌 시 다른 포트로 실행 | `bash launch_mac.command --port 23865 --backend-port 23866` | `.\launch_studio.bat --port 23865 --backend-port 23866` |
+
+- **기존 모델**은 공식 CLI 기본 경로나 압축을 푼 폴더 안의 `models`에서 찾습니다. 별도 위치라면 설치 전에 Mac에서 `export ACEMUSIC_MODELS="/Volumes/Music/models"`, Windows에서 `$env:ACEMUSIC_MODELS="D:\Music\models"`처럼 실제 경로를 지정하고 같은 창에서 설치하세요. 다른 운영체제에서 쓰던 모델은 추가 파일이 필요할 수 있습니다.
+- **설치 중단** 시 시스템 드라이브와 모델 저장 위치의 여유 공간, 네트워크를 확인한 뒤 설치기를 다시 실행하세요. 설치기는 이미 받은 모델 파일을 확인합니다.
+- **Linux 및 수동 설치**는 아래 [수동 설치](#manual-installation)를 참고하세요.
+
+![스타일 프리셋 검색과 즐겨찾기 / Style browser and favorites](docs/styles.jpg)
 
 ## English
 
-A lightweight, zero-dependency Studio UI wrapper for **[ACE Music V1 Flash](https://github.com/ACE-Music/ACE-Music-V1-Flash)** (`v0.2.x`).
+An unofficial local companion for [ACE Music V1 Flash v0.3.0](https://github.com/ACE-Music/ACE-Music-V1-Flash/releases/tag/v0.3.0). Browse 78 presets by genre, instrument and tempo. Save favorites locally, append or replace a prompt and undo the change without editing lyrics. Follow playback in the piano roll and score, click notes to seek, and see live chords and a miniature keyboard.
 
-It runs the official `acemusic` binary as a managed local service and transparently enhances its web interface via a pure Python stdlib reverse-proxy — keeping **100% of official features** (real-time AudioWorklet streaming, ABC score editing, covers, retakes, LoRA, Plan preview) while adding studio quality-of-life controls.
+### Quick start
 
-## Features
+[Download the ZIP](https://github.com/hoperkim/ace-music-studio-ui/archive/refs/heads/main.zip), extract it to a writable folder and double-click the installer. It verifies the pinned official engine, prepares Python and downloads missing models before opening [Studio](http://127.0.0.1:23765). Keep the terminal open during warm-up. Use **Quit** to stop the local service. Songs are stored in `outputs` by default.
 
-- **Top-Bar Quit & VRAM Release (`⏻ Quit` / `⏻ 종료`)**: Cleanly stops `acemusic` and its GPU worker processes in one click and immediately releases VRAM.
-- **60fps Main-Playback Score Sync**: Press the main audio player's **Play** button and watch both the **Piano Roll** and **Sheet Music (Staff)** follow the live audio timeline smoothly. Clicking a note in either view also seeks main playback.
-- **Zoomed Piano Roll Follow Flow**: Rolling 12-second zoomed window that glides smoothly along the glowing blue playhead, with a left piano key gutter and active note highlights.
-- **Logic Pro-Style Live Chord LCD**: Real-time chord recognition (`F#m7`, `Dmaj7`, `E`, etc.) + deduplicated pitch classes in a zero-jitter fixed-height HUD.
-- **Synthesia-Style Live Mini-Keyboard**: Horizontal 4-octave+ piano bar beneath the score that lights up every sounding key simultaneously — handles dense 6–10 note chords without text clipping or layout shift.
-- **Resizable Score Panel & Viewport**: Drag the left edge of the right-hand panel to widen the score view (saved in `localStorage`, double-click to reset), and drag the bottom edge of the score area to resize vertically.
-- **Live NVIDIA VRAM Monitor & Quick Outputs Folder**: Shows live `nvidia-smi` VRAM usage in the top bar and opens your output directory in one click.
-- **Auto English / Korean Localization**: Automatically follows the UI language selector (`en` / `ko`, including `C·D·E` vs `도·레·미` note labels).
+| Platform | Install or upgrade | Launch later |
+| --- | --- | --- |
+| Apple Silicon Mac with MLX | `install_mac.command` | `launch_mac.command` |
+| Windows x64 with supported NVIDIA GPU | `install.bat` | `launch_studio.bat` |
 
-### One-click Windows setup
+On Mac, run `bash install_mac.command` from the extracted folder to see errors. The memory badge estimates system-wide unified memory use. Mac installer tests used a simulated environment. Real Apple Silicon inference is unverified. Intel Macs are unsupported.
 
-[Download ZIP](https://github.com/hoperkim/ace-music-studio-ui/archive/refs/heads/main.zip), extract it, then double-click **`install.bat`**. Requires Windows x64, a supported NVIDIA GPU and driver, and internet access. The installer verifies the official v0.2.1 CLI archive and executable, detects your GPU, prepares Python, downloads missing models and opens Studio. Allow space for both the models and the runtime. Use **`launch_studio.bat`** for later starts.
+To upgrade, quit Studio and back up local edits. Pull the latest code or copy the new ZIP contents into the existing folder, preserving `outputs`, `bin` and `models`. Rerun the installer. Use `--check` to install only the CLI and preview model storage or `--no-launch` for installation only. Set `ACEMUSIC_MODELS` before installation for a custom model directory. Set `ACEMUSIC_PYTHON` only for an existing matching 0.3.0 inference environment.
 
-Run `install.bat --check` to install only the CLI and preview model storage, or `install.bat --no-launch` to install without starting the server. Set `ACEMUSIC_MODELS` before installation to reuse a custom folder. Set `ACEMUSIC_PYTHON` only for a working ACE inference environment. Local paths are saved in `bin/studio.json`. After an interruption, check available space and rerun the installer.
+### Manual installation
 
-## Manual installation requirements
-
-- Python **3.10+** (standard library only — no `pip install` required)
-- Official **[ACE Music V1 Flash](https://github.com/ACE-Music/ACE-Music-V1-Flash)** installed (`acemusic` / `acemusic.exe` in `PATH`, `~/.local/bin/`, or `./bin/`)
-
-> **Note**: This repository contains only the UI wrapper. Model weights and the `acemusic` binary are **not** included and must be installed from the official repository.
-
-## Manual quick start
-
-The launcher starts `acemusic serve` and does not download weights. For a fresh installation, follow the [official CLI guide](https://github.com/ACE-Music/ACE-Music-V1-Flash/blob/main/docs/INSTALL.md), then run `acemusic setup` and `acemusic download` once. If the CLI is outside your PATH, use the full paths shown above.
+Follow the [official CLI guide](https://github.com/ACE-Music/ACE-Music-V1-Flash/blob/v0.3.0/docs/INSTALL.md) for your hardware. With the 0.3.0 CLI in your PATH and Python 3.10+ for the wrapper, run these commands from the extracted folder. Skip setup and download if your runtime and models are ready.
 
 ```bash
-git clone https://github.com/hoperkim/ace-music-studio-ui.git
-cd ace-music-studio-ui
-python ace_studio_ui.py
+acemusic setup
+acemusic download
+python3 ace_studio_ui.py
 ```
 
-- **Windows**: Double-click `launch_studio.bat` (or pass arguments via terminal).
-- **macOS / Linux**: Run `bash launch_studio.sh`.
-- Open `http://127.0.0.1:23765` (opens automatically by default).
+For an existing manual Windows installation, adjust these paths in PowerShell.
+
+```powershell
+python ace_studio_ui.py --bin "D:\Music\bin\acemusic.exe" --python "D:\Music\.venv\Scripts\python.exe" --models "D:\Music\models"
+```
+
 
 ## CLI Options & Environment Variables
 

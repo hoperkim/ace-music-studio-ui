@@ -5,10 +5,10 @@ $env:PYTHONUTF8 = '1'
 Set-Location -LiteralPath $PSScriptRoot
 $bin = Join-Path $PSScriptRoot 'bin'
 $state = Join-Path $bin 'studio.json'
-$engine = Join-Path $bin 'acemusic.exe'
-$version = 'v0.2.1'
-$archiveHash = 'e5ea68be30079d68787c393924e228745a86ddea87330e4ae61136667caefef9'
-$exeHash = '1783c193fc0b232c2008fb03ac4d0f3fe95d3bc218b1707fb5b2b92388ff2405'
+$engine = Join-Path $bin 'acemusic-0.3.0.exe'
+$version = 'v0.3.0'
+$archiveHash = '3a5fdab74365707136ce64359c54d0b9c302ebceb84ea08fbcd95f92146ebc12'
+$exeHash = '900b76622091e334050fda9008978d1f22a31be84771a6c2e21b68ea03527967'
 
 function Get-StudioHash($path) {
     $stream = [IO.File]::OpenRead($path)
@@ -20,7 +20,7 @@ function Get-StudioHash($path) {
 function Install-StudioEngine {
     if (Test-Path -LiteralPath $engine) {
         if ((Get-StudioHash $engine) -ne $exeHash) {
-            throw 'bin/acemusic.exe differs from the pinned release. Move it aside or use launch_studio.bat for a manual installation.'
+            throw 'bin/acemusic-0.3.0.exe differs from the pinned release. Move it aside or use launch_studio.bat for a manual installation.'
         }
         return
     }
@@ -65,8 +65,8 @@ function Install-Studio {
     Write-Host "$($gpu.name) / $($info.recommended.precision)"
     $modelArgs = @()
     if ($env:ACEMUSIC_MODELS) { $modelArgs = @('--models', $env:ACEMUSIC_MODELS) }
-    elseif (Test-Path -LiteralPath '.\models' -PathType Container) { $modelArgs = @('--models', (Join-Path $PSScriptRoot 'models')) }
     elseif (Test-Path -LiteralPath $state) { $modelArgs = @('--models', (Get-Content -LiteralPath $state -Raw -Encoding UTF8 | ConvertFrom-Json).models) }
+    elseif (Test-Path -LiteralPath '.\models' -PathType Container) { $modelArgs = @('--models', (Join-Path $PSScriptRoot 'models')) }
     $plan = Invoke-StudioCli download --dry-run @modelArgs
     if (!$plan.models -or !$plan.bytes -or $null -eq $plan.remaining_bytes) { throw 'Missing model download plan.' }
     $folder = [IO.Path]::GetFullPath($plan.models)
@@ -82,14 +82,14 @@ function Install-Studio {
     if (!$python) { $python = (Invoke-StudioCli setup).python }
     if (!$python -or !(Test-Path -LiteralPath $python -PathType Leaf)) { throw 'No Python runtime found. Check ACEMUSIC_PYTHON.' }
     $python = (Get-Item -LiteralPath $python).FullName
-    & $python -I -c "import sys, acemusic, torch; sys.exit(0 if sys.version_info >= (3,10) else 1)"
-    if ($LASTEXITCODE) { throw 'Python runtime check failed. Check the installation and ACEMUSIC_PYTHON.' }
+    & $python -I -c "import sys, acemusic, torch; from importlib.metadata import version; sys.exit(0 if sys.version_info >= (3,10) and version('acemusic') == '0.3.0' else 1)"
+    if ($LASTEXITCODE) { throw 'Expected ACE Music Python 0.3.0. Check the installation and ACEMUSIC_PYTHON.' }
     Write-Host '[4/4] Checking model files ...'
     if ($plan.remaining_bytes -gt 0) {
         & $engine download --models $folder
         if ($LASTEXITCODE) { throw 'Model download failed. Check disk space and connection, then run install.bat again.' }
     } else { Write-Host 'Reusing existing model files.' }
-    $settings = @{python=$python; models=$folder} | ConvertTo-Json
+    $settings = @{python=$python; models=$folder; version=$version} | ConvertTo-Json
     [IO.File]::WriteAllText("$state.tmp", $settings, [Text.UTF8Encoding]::new($false))
     Move-Item -LiteralPath "$state.tmp" -Destination $state -Force
     Write-Host 'Ready. Next time use launch_studio.bat.'
@@ -106,9 +106,13 @@ try {
     $python = 'python'
     if (Test-Path -LiteralPath $state) {
         $saved = Get-Content -LiteralPath $state -Raw -Encoding UTF8 | ConvertFrom-Json
+        if ($saved.version -ne $version -or !(Test-Path -LiteralPath $engine)) {
+            throw 'Install or upgrade to v0.3.0 by running install.bat. Existing songs and models are kept.'
+        }
+        if ((Get-StudioHash $engine) -ne $exeHash) { throw 'Engine checksum mismatch.' }
         $python = $saved.python
         if (!$env:ACEMUSIC_MODELS) { $env:ACEMUSIC_MODELS = $saved.models }
-        if (!$env:ACEMUSIC_BIN) { $env:ACEMUSIC_BIN = $engine }
+        $env:ACEMUSIC_BIN = $engine
         if (!$env:ACEMUSIC_PYTHON) { $env:ACEMUSIC_PYTHON = $python }
         if (!(Test-Path -LiteralPath $python)) { throw 'Runtime missing. Run install.bat again.' }
     } elseif (Test-Path -LiteralPath '.\.venv\Scripts\python.exe') {
