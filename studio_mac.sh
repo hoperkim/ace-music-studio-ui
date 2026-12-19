@@ -94,5 +94,5 @@ verify "$engine" "$engine_sha"
 py=$(sed -n '1p' "$state")
 folder=$(sed -n '2p' "$state")
 [[ -x "$py" && -d "${ACEMUSIC_MODELS:-$folder}" ]] || fail '설치 경로가 변경되었습니다. / Run install_mac.command again.'
-export ACEMUSIC_BIN="$engine" ACEMUSIC_MODELS="${ACEMUSIC_MODELS:-$folder}" ACEMUSIC_PYTHON="$py"
+export STUDIO_MANAGED=1 ACEMUSIC_BIN="$engine" ACEMUSIC_MODELS="${ACEMUSIC_MODELS:-$folder}" ACEMUSIC_PYTHON="$py"
 exec "$py" -B "$PWD/ace_studio_ui.py" "$@"

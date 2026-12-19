@@ -117,15 +117,15 @@ def _find_acemusic_binary(base_dir: Path, explicit: str | None) -> Path | None:
 def _find_venv_python(base_dir: Path, explicit: str | None) -> Path | None:
     if explicit:
         p = Path(explicit).expanduser()
-        return p.resolve() if p.is_file() else None
+        return p.absolute() if p.is_file() else None
     env_py = os.environ.get("ACEMUSIC_PYTHON")
     if env_py:
         p = Path(env_py).expanduser()
         if p.is_file():
-            return p.resolve()
+            return p.absolute()
     rel = Path(".venv/Scripts/python.exe") if IS_WINDOWS else Path(".venv/bin/python")
     local_py = base_dir / rel
-    return local_py.resolve() if local_py.is_file() else None
+    return local_py.absolute() if local_py.is_file() else None
 
 
 def _open_folder(path: Path) -> None:
@@ -1866,6 +1866,12 @@ def main() -> int:
         _http_server.server_close()
         _log(f"Cannot use port {args.backend_port}. Close the other app or change --backend-port.")
         return 1
+    if (os.environ.get("STUDIO_MANAGED") == "1" and not args.bin_exe
+            and not args.venv_python and models_dir and venv_python):
+        from studio_update import choose
+        bin_exe, venv_python = choose(bin_exe, venv_python, models_dir)
+        CFG.update(bin_exe=bin_exe, venv_python=venv_python)
+        os.environ.update(ACEMUSIC_BIN=str(bin_exe), ACEMUSIC_PYTHON=str(venv_python))
     failed = threading.Event()
     try:
         try:

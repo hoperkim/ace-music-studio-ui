@@ -36,11 +36,19 @@ bash ./install_mac.command
 
 맥 설치 흐름은 모의 환경에서 확인했습니다. 실제 Apple Silicon 장비에서의 모델 생성은 아직 검증하지 못했습니다.
 
-### 0.2.1에서 업데이트하기
+### 실행할 때 엔진 업데이트
+
+Windows와 Mac에서 위 실행 파일을 열면 GitHub에서 공식 ACE Music 최신 정식 버전을 확인합니다. 새 버전이 있으면 버전 번호와 변경 내역 일부가 표시됩니다.
+
+- **예 / Update**를 선택하면 공식 파일의 SHA-256을 검증하고 해당 버전의 Python 환경과 필요한 모델을 준비한 뒤 바로 실행합니다. 설치 중에는 창을 열어 두세요.
+- **아니요 / Later**를 선택하거나 버전 확인에 실패하면 현재 버전으로 실행합니다. 다음 실행 때 다시 확인합니다.
+- 설치가 실패하면 기존 엔진을 사용합니다. 새 버전에서 호환성 문제가 생기면 종료 후 `bin/studio-update.json`의 이름을 바꾸고 다시 실행해 업데이트를 거절하면 기본 버전으로 돌아갑니다. `ACEMUSIC_SKIP_UPDATE=1`로 실행하면 확인을 건너뜁니다.
+
+### 이전 Studio UI에 이 기능 추가하기
 
 먼저 스튜디오를 종료하세요. Git으로 설치했다면 `git pull --ff-only`를 실행하세요. ZIP 사용자는 새 ZIP을 별도 폴더에 풀고 **그 안의 파일**을 기존 폴더로 복사하세요. 기존 폴더 전체를 교체하면 저장한 곡이 사라질 수 있습니다. 직접 수정한 파일은 먼저 백업하세요.
 
-위 표의 **처음 설치** 파일을 다시 실행하세요. 0.3.0용 엔진을 별도 파일에 설치하고 기존 모델을 확인합니다. 직접 지정한 Python 환경은 ACE Music 0.3.0과 일치해야 합니다. 공식 엔진이 업데이트되어도 이 프로젝트는 검증한 버전에 고정됩니다.
+위 표의 **처음 설치** 파일을 다시 실행하세요. 0.3.0용 엔진을 별도 파일에 설치하고 기존 모델을 확인합니다. 직접 지정한 Python 환경은 ACE Music 0.3.0과 일치해야 합니다. 이미 0.3.0 설치를 마쳤다면 파일을 복사한 뒤 **다음 실행** 파일만 열면 됩니다. Studio UI 자체는 수동으로 교체합니다.
 
 ### 용량 확인 및 문제 해결
 
@@ -73,7 +81,9 @@ An unofficial local companion for [ACE Music V1 Flash v0.3.0](https://github.com
 
 On Mac, run `bash install_mac.command` from the extracted folder to see errors. The memory badge estimates system-wide unified memory use. Mac installer tests used a simulated environment. Real Apple Silicon inference is unverified. Intel Macs are unsupported.
 
-To upgrade, quit Studio and back up local edits. Pull the latest code or copy the new ZIP contents into the existing folder, preserving `outputs`, `bin` and `models`. Rerun the installer. Use `--check` to install only the CLI and preview model storage or `--no-launch` for installation only. Set `ACEMUSIC_MODELS` before installation for a custom model directory. Set `ACEMUSIC_PYTHON` only for an existing matching 0.3.0 inference environment.
+On launch, the Windows and Mac launchers check GitHub for a newer stable ACE Music engine. Choose **Yes / Update** to verify the archive SHA-256, prepare the matching Python runtime and missing models, and start Studio. Choose **No / Later** to keep this version until the next launch. A failed check or install keeps the current engine. Set `ACEMUSIC_SKIP_UPDATE=1` to skip checks. To return to the base engine, quit, rename `bin/studio-update.json` and decline the next offer.
+
+To upgrade the Studio UI itself, quit Studio and back up local edits. Pull the latest code or copy the new ZIP contents into the existing folder, preserving `outputs`, `bin` and `models`. Rerun the installer. Use `--check` to install only the CLI and preview model storage or `--no-launch` for installation only. Set `ACEMUSIC_MODELS` before installation for a custom model directory. Set `ACEMUSIC_PYTHON` only for an existing matching 0.3.0 inference environment.
 
 ### Manual installation
 

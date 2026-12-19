@@ -113,6 +113,7 @@ try {
         $python = $saved.python
         if (!$env:ACEMUSIC_MODELS) { $env:ACEMUSIC_MODELS = $saved.models }
         $env:ACEMUSIC_BIN = $engine
+        $env:STUDIO_MANAGED = '1'
         if (!$env:ACEMUSIC_PYTHON) { $env:ACEMUSIC_PYTHON = $python }
         if (!(Test-Path -LiteralPath $python)) { throw 'Runtime missing. Run install.bat again.' }
     } elseif (Test-Path -LiteralPath '.\.venv\Scripts\python.exe') {
