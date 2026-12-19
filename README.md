@@ -50,6 +50,10 @@ Windows와 Mac에서 위 실행 파일을 열면 GitHub에서 공식 ACE Music �
 
 위 표의 **처음 설치** 파일을 다시 실행하세요. 0.3.0용 엔진을 별도 파일에 설치하고 기존 모델을 확인합니다. 직접 지정한 Python 환경은 ACE Music 0.3.0과 일치해야 합니다. 이미 0.3.0 설치를 마쳤다면 파일을 복사한 뒤 **다음 실행** 파일만 열면 됩니다. Studio UI 자체는 수동으로 교체합니다.
 
+### Windows에서 재생이 20초 부근에 멈출 때
+
+16GB NVIDIA GPU에서는 Studio가 **절약 · VRAM** 모드로 시작합니다. 오디오 모델을 번갈아 GPU에 올리고 언어 모델 캐시를 1GiB로 제한합니다. 기존 모델을 그대로 사용하며 결과 음원은 이전과 조금 달라질 수 있습니다. 수동으로 설정한 `ACEMUSIC_LOW_VRAM` 값은 유지합니다. 엔진 기본 설정으로 비교하려면 명령 프롬프트에서 `set ACEMUSIC_LOW_VRAM=0`을 입력한 뒤 같은 창에서 `launch_studio.bat`를 실행하세요.
+
 ### 용량 확인 및 문제 해결
 
 압축을 푼 폴더에서 터미널 또는 PowerShell을 열고 실행합니다.
@@ -69,6 +73,8 @@ Windows와 Mac에서 위 실행 파일을 열면 GitHub에서 공식 ACE Music �
 ## English
 
 An unofficial local companion for [ACE Music V1 Flash v0.3.0](https://github.com/ACE-Music/ACE-Music-V1-Flash/releases/tag/v0.3.0). Browse 78 presets by genre, instrument and tempo. Save favorites locally, append or replace a prompt and undo the change without editing lyrics. Follow playback in the piano roll and score, click notes to seek, and see live chords and a miniature keyboard.
+
+Windows Studio uses a 1 GiB KV cache and loads audio models in turn on 16 GiB NVIDIA cards to reduce stalls during streamed generation. The VRAM badge shows **Eco**. Audio may differ slightly. Set `ACEMUSIC_LOW_VRAM=0` before launch to opt out.
 
 ### Quick start
 

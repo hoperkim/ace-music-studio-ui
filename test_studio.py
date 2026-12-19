@@ -26,6 +26,24 @@ http.server.HTTPServer(('127.0.0.1', int(sys.argv[2])), Handler).serve_forever()
 """
 
 
+class MemoryTest(unittest.TestCase):
+    def test_windows_memory_profile(self):
+        import ace_studio_ui as studio
+        from unittest.mock import patch
+        for windows, memory, override, enabled in [
+            (True, 16376, None, True), (True, 16384, "0", False),
+            (True, 12288, None, False), (True, 24576, None, False),
+            (False, 16384, None, False), (True, 0, None, False),
+        ]:
+            with self.subTest(windows=windows, memory=memory, override=override):
+                cmd = ["acemusic", "serve"]
+                env = {} if override is None else {"ACEMUSIC_LOW_VRAM": override}
+                with patch.object(studio, "IS_WINDOWS", windows):
+                    studio.tune_windows_gpu(cmd, env, {"ok": bool(memory), "total_mb": memory})
+                self.assertEqual(env.get("ACEMUSIC_LOW_VRAM"), "1" if enabled else override)
+                self.assertEqual(cmd[2:], ["--kv-cache-memory-bytes", "1073741824"] if enabled else [])
+
+
 class StudioTest(unittest.TestCase):
     def setUp(self):
         folder = tempfile.TemporaryDirectory(prefix="studio test ")

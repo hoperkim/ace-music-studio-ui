@@ -138,6 +138,16 @@ def _open_folder(path: Path) -> None:
         subprocess.Popen(["xdg-open", str(path)])
 
 
+def tune_windows_gpu(cmd, env, stats):
+    """Leave room for the second streaming decode on Windows 16 GiB cards."""
+    if not IS_WINDOWS or "ACEMUSIC_LOW_VRAM" in env:
+        return
+    if not stats.get("ok") or not 15 * 1024 <= stats["total_mb"] <= 17 * 1024:
+        return
+    env["ACEMUSIC_LOW_VRAM"] = "1"
+    cmd.extend(["--kv-cache-memory-bytes", str(1024**3)])
+
+
 def start_backend() -> subprocess.Popen:
     global _backend_proc
     base_dir: Path = CFG["base_dir"]  # type: ignore[assignment]
@@ -165,6 +175,11 @@ def start_backend() -> subprocess.Popen:
     if models_dir is not None:
         cmd.extend(["--models", str(models_dir)])
 
+    if IS_WINDOWS:
+        tune_windows_gpu(cmd, env, get_gpu_stats())
+    CFG["low_vram"] = env.get("ACEMUSIC_LOW_VRAM") == "1"
+    if CFG["low_vram"]:
+        _log("VRAM saving mode enabled. Audio models will share GPU memory in turns.")
     _log(f"Starting backend: {' '.join(cmd)}")
     popen_kwargs: dict[str, object] = {
         "cwd": str(base_dir),
@@ -861,7 +876,8 @@ ENHANCE_JS = r"""
             vramPill.title = detectKo() ? "Mac 전체 메모리 사용량 추정치" : "Estimated system-wide memory use";
             return;
           }
-          vramPill.textContent = `VRAM ${usedGb}/${totalGb} GB`;
+          const mode = d.low_vram ? (detectKo() ? "절약 · " : "Eco · ") : "";
+          vramPill.textContent = `${mode}VRAM ${usedGb}/${totalGb} GB`;
           vramPill.title = `${d.name} · GPU ${d.util}% · VRAM ${usedGb} / ${totalGb} GB`;
         }
       } catch (e) {}
@@ -1545,7 +1561,7 @@ class StudioProxyHandler(http.server.BaseHTTPRequestHandler):
             return True
 
         if path == "/_studio/gpu" and method == "GET":
-            self._send_json(200, get_gpu_stats())
+            self._send_json(200, {**get_gpu_stats(), "low_vram": CFG.get("low_vram", False)})
             return True
 
         if path == "/_studio/status" and method == "GET":
